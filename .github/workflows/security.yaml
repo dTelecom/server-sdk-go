@@ -1,0 +1,64 @@
+name: Go dependency security
+
+on:
+  pull_request:
+    branches: [dtelecom-db]
+  schedule:
+    - cron: '39 4 * * *'
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/buildtest.yaml
+
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        graph: [sdk, consumer]
+    env:
+      GOWORK: 'off'
+      RELEASE_CHECK: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Install Go vulnerability scanner
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Scan the SDK checkout
+        if: matrix.graph == 'sdk'
+        run: scripts/check-dependencies.sh "$RUNNER_TEMP/report" ./...
+      - name: Test and scan the consumer installation
+        if: matrix.graph == 'consumer'
+        shell: bash
+        run: |
+          sdk=github.com/dtelecom/server-sdk-go
+          version=''
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            version=$(go list -m -f '{{.Version}}' "$sdk@latest")
+          fi
+          scripts/prepare-consumer.sh "$RUNNER_TEMP/consumer" "$version"
+          cd "$RUNNER_TEMP/consumer"
+          "$GITHUB_WORKSPACE/scripts/check-dependencies.sh" "$RUNNER_TEMP/report" "$sdk" "$sdk/cloud"
+      - name: Save dependencies and advisories
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-security-${{ matrix.graph }}
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: error
+          retention-days: 14

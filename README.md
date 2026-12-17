@@ -125,6 +125,10 @@ http.HandleFunc("/webhook", func(w http.ResponseWriter, r *http.Request) {
 
 Run the offline suite with `go test ./...`. CI also builds the room-management example and tests the candidate SDK from a separate Go module. The consumer uses the public protocol version selected by Go. See the [SDK catalog](https://docs.dtelecom.org/reference/sdks/) for supported packages and examples.
 
+The **Go dependency security** workflow checks the SDK and a separate consumer on pull requests. Daily runs check the branch and the latest published SDK. The workflow saves each dependency inventory, Go SBOM and advisory list. Reachable vulnerabilities fail the check. Review the other advisories in the report as well.
+
+Before tagging a release, run **Go dependency security** manually on the candidate branch. Confirm the tested commit, compatibility suite and both dependency scans are green. Manual runs also fail on module advisories without a known call path. The workflow never creates tags. After an approved tag is pushed, the consumer job downloads that exact version without local replacements and repeats the checks. To verify a published version locally, run `scripts/prepare-consumer.sh NEW_DIRECTORY v1.3.1` with the desired tag.
+
 The **Go SDK tests** workflow offers a manual **live** input on the default branch. It joins two participants using short-lived Cloud tokens, publishes an audio track, exchanges reliable data, checks both identities with the room-management example and exercises the room APIs. The job uses a dedicated test project configured in the `sdk-live-tests` environment and sends no requests on pull requests.
 
 To run the same room test locally with ffmpeg installed, export `DTELECOM_API_KEY`, `DTELECOM_API_SECRET` and `DTELECOM_CLOUD_URL` for your test project, then run:
