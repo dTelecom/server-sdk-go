@@ -14,6 +14,9 @@ type authBase struct {
 }
 
 func (b authBase) withAuth(ctx context.Context, grant auth.VideoGrant) (context.Context, error) {
+	if err := CheckLocalSigning(); err != nil {
+		return nil, err
+	}
 	at := auth.NewAccessToken(b.apiKey, b.apiSecret)
 	at.AddGrant(&grant)
 	token, err := at.ToJWT()

@@ -133,6 +133,10 @@ func (r *Room) SID() string {
 
 // Join - joins the room as with default permissions
 func (r *Room) Join(urls []string, info ConnectInfo, opts ...ConnectOption) error {
+	if err := CheckLocalSigning(); err != nil {
+		return err
+	}
+
 	var params ConnectParams
 	for _, opt := range opts {
 		opt(&params)

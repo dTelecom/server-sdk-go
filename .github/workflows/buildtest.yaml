@@ -39,10 +39,13 @@ jobs:
           go-version: ${{ matrix.go }}
       - name: Build, vet and test the SDK
         run: |
+          scripts/check-protocol.sh dtelecom
           go build -mod=readonly ./...
           go vet -mod=readonly ./...
           go test -mod=readonly -count=1 ./...
-      - name: Test a downstream consumer
+      - name: Test the dTelecom consumer
+        run: scripts/prepare-consumer.sh "$RUNNER_TEMP/mapped" "" dtelecom
+      - name: Diagnose the default downstream installation
         run: scripts/prepare-consumer.sh "$RUNNER_TEMP/consumer"
 
   live:

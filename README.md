@@ -9,6 +9,53 @@ room administration, webhooks and the hosted AI services, in the `cloud` package
 [server SDK reference](https://docs.dtelecom.org/reference/server-sdk/) and the
 [quickstart](https://docs.dtelecom.org/quickstart/).
 
+## Choose the installation for your token flow
+
+| What your application does | Required setup |
+|---|---|
+| Calls the `cloud` HTTP API, including `cloud.Client.CreateToken` | Install the SDK normally. Cloud signs the tokens. |
+| Joins with a supplied token using `ConnectToRoomWithToken` or `Room.JoinWithToken` | No local signer is needed. Use the mapping below for dTelecom signaling fields. |
+| Signs locally using `ConnectToRoom`, `Room.Join`, token builders or the root room, ingress and egress service clients | Configure the mapping below in the main module before providing credentials. |
+| Imports protocol packages directly, including `auth`, `livekit` or `webhook` | Keep the mapping in the application. SDK checks cannot intercept direct calls. |
+
+### Configure local signing and dTelecom signaling
+
+[Go applies replacements from the main module](https://go.dev/ref/mod#go-mod-file-replace).
+Add this line to the consuming application's `go.mod` and review any existing
+replacement for the same dependency first.
+
+```go
+replace github.com/livekit/protocol v1.5.4 => github.com/dTelecom/protocol v1.0.22
+```
+
+Run these checks in the application module with the same workspace settings as the build.
+
+```shell
+go mod tidy
+go list -m github.com/livekit/protocol
+go run -mod=readonly github.com/dtelecom/server-sdk-go/cmd/check-protocol
+```
+
+The module listing should show `github.com/livekit/protocol v1.5.4 => github.com/dTelecom/protocol v1.0.22`.
+If another dependency selects a higher version, this version-specific mapping
+will no longer apply. Inspect `go mod graph` before changing the dependency set.
+Run the command without an `@version` suffix so it uses your application graph.
+The command is available in this checkout and is absent from v1.3.1 and earlier.
+It checks the linked module, binary and JSON fields, and a disposable Ed25519
+signature. It does not read your API credentials or contact a room.
+
+Call `lksdk.CheckLocalSigning()` at startup to check the linked signer.
+An incompatible signer returns `lksdk.ErrIncompatibleProtocol` from local joins,
+service operations and `RoomServiceClient.CreateTokenChecked()`. The original
+`CreateToken()` signature cannot return an error. On a failed check it returns
+a builder without credentials, so `ToJWT()` returns `auth.ErrKeysMissing`.
+Use `CreateTokenChecked()` to distinguish a configuration error from missing keys.
+
+The pinned schema supports room keys and relayed participants. It preserves
+the newer participant RTT field as unknown bytes in binary messages. The strict
+JSON signaling decoder rejects fields outside its schema, including `rttMs`.
+The ordinary installation also rejects `key` and `relayed` in JSON.
+
 ## dTelecom Cloud
 
 The `cloud` package is the Go client of dTelecom Cloud, the same API as `@dtelecom/server-sdk-js` 4.2:
@@ -123,11 +170,13 @@ http.HandleFunc("/webhook", func(w http.ResponseWriter, r *http.Request) {
 
 ### Tests
 
-Run the offline suite with `go test ./...`. CI also builds the room-management example and tests the candidate SDK from a separate Go module. The consumer uses the public protocol version selected by Go. See the [SDK catalog](https://docs.dtelecom.org/reference/sdks/) for supported packages and examples.
+Run the offline suite with `go test ./...` and the protocol checks with `scripts/check-protocol.sh dtelecom` (requires jq). CI also builds the room-management example and tests two downstream Go modules. See the [SDK catalog](https://docs.dtelecom.org/reference/sdks/) for supported packages and examples.
 
-The **Go dependency security** workflow checks the SDK and a separate consumer on pull requests. Daily runs check the branch and the latest published SDK. The workflow saves each dependency inventory, Go SBOM and advisory list. Reachable vulnerabilities fail the check. Review the other advisories in the report as well.
+The checkout and one consumer use the version-specific mapping in this SDK's `go.mod`. CI checks the declared and resolved versions, room and participant fields, unknown field preservation and local token signatures. [Go only applies replacements from the main module](https://go.dev/ref/mod#go-mod-file-replace). The ordinary consumer therefore resolves a different protocol. Its diagnostic reports that difference explicitly. These local signing checks do not cover tokens issued by the Cloud HTTP API.
 
-Before tagging a release, run **Go dependency security** manually on the candidate branch. Confirm the tested commit, compatibility suite and both dependency scans are green. Manual runs also fail on module advisories without a known call path. The workflow never creates tags. After an approved tag is pushed, the consumer job downloads that exact version without local replacements and repeats the checks. To verify a published version locally, run `scripts/prepare-consumer.sh NEW_DIRECTORY v1.3.1` with the desired tag.
+The **Go dependency security** workflow scans the SDK and both consumers on pull requests. Daily runs check the branch and the latest published SDK. The workflow saves each dependency inventory, Go SBOM and advisory list. Reachable vulnerabilities fail the check. Review the other advisories in the report as well.
+
+Before tagging a release, run **Go dependency security** manually on the candidate branch. Confirm the tested commit, compatibility suite and all three scans are green. Manual and tag runs also fail on module advisories without a known call path and on the current ordinary consumer's protocol divergence. The workflow never creates tags. After an approved tag is pushed, both consumer jobs download the exact SDK version. For local checks, run `scripts/prepare-consumer.sh NEW_DIRECTORY v1.3.1 default` and `scripts/prepare-consumer.sh OTHER_NEW_DIRECTORY v1.3.1 dtelecom` with the desired tag and separate new directories.
 
 The **Go SDK tests** workflow offers a manual **live** input on the default branch. It joins two participants using short-lived Cloud tokens, publishes an audio track, exchanges reliable data, checks both identities with the room-management example and exercises the room APIs. The job uses a dedicated test project configured in the `sdk-live-tests` environment and sends no requests on pull requests.
 

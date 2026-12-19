@@ -52,10 +52,26 @@ func (c *RoomServiceClient) MutePublishedTrack(ctx context.Context, req *livekit
 	return c.roomService.MutePublishedTrack(ctx, req)
 }
 
+// CreateToken builds a local token. On an incompatible installation the
+// returned builder has no credentials, so ToJWT fails with auth.ErrKeysMissing.
+// Use CreateTokenChecked to receive the configuration error directly.
 func (c *RoomServiceClient) CreateToken() *auth.AccessToken {
-	return auth.NewAccessToken(c.apiKey, c.apiSecret)
+	token, err := c.CreateTokenChecked()
+	if err != nil {
+		// Preserve the v1 chainable return type without passing the caller's
+		// secret to an incompatible signer.
+		return auth.NewAccessToken("", "")
+	}
+	return token
 }
 
+// CreateTokenChecked checks the linked signer before creating a token builder.
+func (c *RoomServiceClient) CreateTokenChecked() (*auth.AccessToken, error) {
+	if err := CheckLocalSigning(); err != nil {
+		return nil, err
+	}
+	return auth.NewAccessToken(c.apiKey, c.apiSecret), nil
+}
 
 func (c *RoomServiceClient) ListParticipants(ctx context.Context, req *livekit.ListParticipantsRequest) (*livekit.ListParticipantsResponse, error) {
 	ctx, err := c.withAuth(ctx, auth.VideoGrant{RoomAdmin: true, Room: req.Room})
