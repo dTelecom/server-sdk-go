@@ -9,7 +9,7 @@ require (
 	github.com/bep/debounce v1.2.1
 	github.com/gagliardetto/solana-go v1.12.0
 	github.com/go-logr/stdr v1.2.2
-	github.com/gorilla/websocket v1.5.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/livekit/mediatransportutil v0.0.0-20230326055817-ed569ca13d26
 	github.com/livekit/protocol v1.5.4
 	github.com/magefile/mage v1.14.0
