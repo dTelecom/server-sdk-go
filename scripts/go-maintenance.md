@@ -1,0 +1,19 @@
+# Go dependency maintenance
+
+The review for the Go SDK maintainers compares the [23 December scan](https://github.com/dTelecom/server-sdk-go/actions/runs/51249234018) against [candidate b629a2f](https://github.com/dTelecom/server-sdk-go/commit/b629a2f548e7395b0c7229962254104cc3d9daa3). Reassess by **22 January 2027 UTC**. The [release preflight](https://github.com/dTelecom/server-sdk-go/actions/runs/51055817763) remains blocked on the security scan and the separate default consumer protocol check. Keep the Go 1.18 Cloud contract and the dTelecom protocol mapping unchanged.
+
+The [review records](go-reviewed.csv) distinguish the checkout and PR consumers from published v1.3.1 installs. Both consumer modes have the same findings, with different required protocol checks. The checkout has 62 module matches, including 15 with static call paths. Published consumers have 76 matches including 18 with static call paths. Rows marked `-` in the checkout column identify 14 findings already addressed there and awaiting a release, including three reachable matches. The published exposure remains real while release is blocked. A new published version requires a fresh review.
+
+Each row links to the Go advisory at `https://pkg.go.dev/vuln/<id>`. The exposure column distinguishes a static call path (symbol), an imported package and a module-only match. Static reachability alone does not establish exploitation. Consult the complete traces in the symbols.txt artifact.
+
+## Why these findings remain
+
+- The Pion WebRTC v3 and ICE v2 paths retain DTLS v2. Seven reachable findings, including [GO-2026-7040](https://pkg.go.dev/vuln/GO-2026-7040), affect the media handshake. Treat these as release priorities. The protocol authentication path still imports go-jose v3. Two reachable findings include [GO-2026-6812](https://pkg.go.dev/vuln/GO-2026-6812). Neither imported major has a listed fix. Installing newer majors alongside them would retain the affected paths.
+- The six other reachable findings involve HTTP/2 and compression. The earliest listed fixes on [x/net](https://proxy.golang.org/golang.org/x/net/@v/v0.36.0.mod), [compress](https://proxy.golang.org/github.com/klauspost/compress/@v/v1.20.2.mod), x/crypto, x/sys, x/text and gRPC require newer Go versions under mandatory toolchain rules. A minimum-version change needs separate compatibility review.
+- The [MongoDB fix](https://proxy.golang.org/go.mongodb.org/mongo-driver/@v/v1.17.7.mod) pulled in compress v1.16.7 with [GO-2026-5841](https://pkg.go.dev/vuln/GO-2026-5841). The [first patched release](https://proxy.golang.org/github.com/klauspost/compress/@v/v1.18.7.mod) requires Go 1.24. Recheck the resolved graph before adopting it.
+
+## Review process
+
+Daily checks compare the upstream Go vulnerability metadata, proxy releases for the reviewed parent and legacy lines, and the earliest fixed module manifests. A changed fix, alias, advisory revision, dependency version, exposure level or monitored release needs review. Preserve the profiles and inspect the raw reports when checks disagree. Escalate confirmed exploitation or urgent exposure immediately to the SDK maintainers, retire the affected review and reassess release and mitigation plans without waiting for the scheduled check. The workflow checks CVE aliases against [CISA KEV](https://github.com/cisagov/kev-data). Reports without CVE aliases need manual assessment.
+
+Use the validated scan and compatibility tests to update individual rows. Remove resolved rows with the fix, or set the checkout version to `-` while the published release is still affected. Do not copy an entire new scan into the review. Pull requests read the check and authority from the base revision. Candidate records cannot authorize new warnings. Date extensions require renewed evidence. Workflow dispatch and version tags still run the strict scanner and protocol gates. A maintenance warning never authorizes release.

@@ -26,11 +26,27 @@ jobs:
         graph: [sdk, consumer, mapped]
     env:
       GOWORK: 'off'
+      GO_SCAN_PROFILE: ${{ matrix.graph }}
       RELEASE_CHECK: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Select the trusted scanner and review records
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          policy="$GITHUB_WORKSPACE/scripts"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+            policy="$RUNNER_TEMP/go-policy"
+            mkdir "$policy"
+            for file in check-dependencies.sh go_maintenance.py go-reviewed.csv check_kev.py; do
+              git show "$BASE:scripts/$file" > "$policy/$file"
+            done
+          fi
+          echo "GO_POLICY=$policy" >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
@@ -41,7 +57,7 @@ jobs:
         if: matrix.graph == 'sdk'
         run: |
           scripts/check-protocol.sh dtelecom
-          scripts/check-dependencies.sh "$RUNNER_TEMP/report" ./...
+          bash "$GO_POLICY/check-dependencies.sh" "$RUNNER_TEMP/report" ./...
       - name: Test and scan the consumer installation
         if: matrix.graph != 'sdk'
         shell: bash
@@ -57,7 +73,7 @@ jobs:
           fi
           scripts/prepare-consumer.sh "$RUNNER_TEMP/consumer" "$version" "$profile"
           cd "$RUNNER_TEMP/consumer"
-          "$GITHUB_WORKSPACE/scripts/check-dependencies.sh" "$RUNNER_TEMP/report" "$sdk" "$sdk/cloud"
+          bash "$GO_POLICY/check-dependencies.sh" "$RUNNER_TEMP/report" "$sdk" "$sdk/cloud"
       - name: Require dTelecom compatibility in ordinary installs before release
         if: ${{ !cancelled() && matrix.graph == 'consumer' && env.RELEASE_CHECK == 'true' }}
         run: |

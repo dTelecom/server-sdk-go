@@ -17,6 +17,20 @@ jq -e 'select(.SBOM).SBOM | .modules |= unique_by(.path, .version) | select(.mod
   "$out/scan.json" > "$out/sbom.json"
 jq -r 'select(.finding).finding.osv' "$out/scan.json" | sort -u > "$out/advisories.txt"
 echo "Module advisories: $(wc -l < "$out/advisories.txt")"
+if [[ "${RELEASE_CHECK:-true}" == false && "${GITHUB_EVENT_NAME:-}" =~ ^(schedule|pull_request)$ ]]; then
+  status=0
+  govulncheck -show version,verbose "$@" > "$out/symbols.txt" || status=$?
+  # Keep traces in the artifact even if validation fails. Only the pinned
+  # scanner's findings code is eligible for maintenance review.
+  [[ "$status" == 0 || "$status" == 3 ]] || exit "$status"
+  python3 -I "$(dirname "$0")/go_maintenance.py" "$out" "${GO_SCAN_PROFILE:?}" "$status"
+  # The scanner includes metadata for unaffected versions too.
+  jq -sr '[.[].finding.osv // empty] as $matched |
+    .[].osv | select(.id as $id | $matched | index($id)) | .aliases[]?' \
+    "$out/scan.json" > "$out/aliases.txt"
+  python3 -I "$(dirname "$0")/check_kev.py" < "$out/aliases.txt"
+  exit 0
+fi
 govulncheck -show version,verbose "$@"
 if [[ "${RELEASE_CHECK:-false}" == true && -s "$out/advisories.txt" ]]; then
   echo 'Release check failed. Review module advisories before tagging.' >&2
