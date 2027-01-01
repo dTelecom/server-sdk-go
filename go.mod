@@ -1,11 +1,11 @@
 module github.com/dtelecom/server-sdk-go
 
-go 1.18
+go 1.24.0
 
 replace github.com/livekit/protocol v1.5.4 => github.com/dTelecom/protocol v1.0.22
 
 require (
-	filippo.io/edwards25519 v1.1.1
+	filippo.io/edwards25519 v1.2.0
 	github.com/bep/debounce v1.2.1
 	github.com/gagliardetto/solana-go v1.12.0
 	github.com/go-logr/stdr v1.2.2
